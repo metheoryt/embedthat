@@ -38,8 +38,9 @@ Production runs on **`latitude`** (`latitude5520`, Linux). The stack lives at
 `compose.yml`.
 
 **Pushing a `v*` tag is the deploy. Pushing `main` builds nothing at all.**
-`.github/workflows/docker-publish.yml` is the only workflow and a tag is its only
-automatic trigger: it publishes `metheoryt/embedthat:latest` (plus the bare version as a
+`.github/workflows/docker-publish.yml` is the only workflow file and a tag is its only
+automatic trigger (GitHub's own Dependency Graph run, "Graph Update: uv in /.", also
+appears in `gh run list` and finishes in seconds — see below): it publishes `metheoryt/embedthat:latest` (plus the bare version as a
 second tag), and Tugtainer on latitude checks every 15 minutes (`0-59/15 * * * *`), sees
 the new digest and recreates the containers on it. Nothing builds on the host. Budget
 ~5 min for the Actions run plus up to 15 for the poll.
@@ -49,7 +50,11 @@ the new digest and recreates the containers on it. Nothing builds on the host. B
 # and pyproject disagree, rather than shipping an image that misreports itself
 git push origin main               # no build, no deploy
 git tag v0.4.18 && git push origin v0.4.18
+# watch THAT run: gh run list --workflow docker-publish.yml, then gh run watch <id>.
+# The newest row is often the Dependency Graph run, and watching it ships nothing
+# (it happened 2026-09-12 and again 2026-11-27).
 ```
+<!-- src: metheoryt/embedthat sleep 2026-11-27 g15 -->
 
 Both prod services pin `:latest`, so that ref has to keep moving on a release — it is the
 deploy channel, not a convenience alias.
@@ -236,7 +241,9 @@ otherwise — a non-admin never learns they exist.
   `CurrentMessage`, whose middleware `bot/worker/broker.py` installs for that
   purpose. Telegram admin alerts fire on `log.critical` only, deliberately:
   WARNING/ERROR mark routine conditions (ack races, ffprobe fallbacks, per-attempt
-  retries)
+  retries). An alert is a short notification, never a traceback (the owner's call,
+  2026-11-27): the logger, the message cut to 500 chars and one exception line. The
+  traceback stays in the container log. <!-- src: metheoryt/embedthat sleep 2026-11-27 g15 -->
 - **Multi-part delivery**: `sendMediaGroup` accepts no `reply_markup`, so split
   videos and multi-track audio pages must carry their buttons/footer in a separate
   follow-up message; only single-item sends can collapse to one message
