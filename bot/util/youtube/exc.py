@@ -30,6 +30,7 @@ _PERMANENT_REASONS: tuple[tuple[type[Exception], str], ...] = (
     (pytubefix_exc.VideoRemovedByUploader, "the uploader removed it"),
     (pytubefix_exc.VideoRemovedByYouTubeForViolatingTOS, "YouTube removed it"),
     (pytubefix_exc.VideoBlockedByCopyright, "it's blocked on copyright grounds"),
+    (pytubefix_exc.VideoRegionBlocked, "it isn't available in our region"),
     (pytubefix_exc.AccountTerminated, "the uploader's account was terminated"),
     (pytubefix_exc.RecordingUnavailable, "the recording isn't available"),
     (pytubefix_exc.LiveStreamError, "it's a live stream"),

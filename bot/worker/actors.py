@@ -86,16 +86,15 @@ async def _alert_if_cookies_stale(redis_client: redis.Redis, url: str, error: Ex
         return
     if not settings.cookies_file.exists():
         log.critical(
-            "login wall hit and COOKIES_FILE points at %s, but there is NO SUCH FILE -- "
-            "every request has been running without cookies. Export a jar there (check the "
-            "mount if you already did). Further cookie alerts suppressed for 24h.\nlink: %s\n%s",
-            settings.cookies_file, url, error,
+            "login wall, and COOKIES_FILE %s does not exist -- export a cookie jar there "
+            "(check the mount). Muted for 24h.\nlink: %s",
+            settings.cookies_file, url,
         )
         return
     log.critical(
-        "login wall hit while cookies ARE configured (%s) -- the cookie jar has most "
-        "likely gone stale; re-export it. Further cookie alerts suppressed for 24h.\nlink: %s\n%s",
-        settings.cookies_file, url, error,
+        "login wall despite cookies -- the jar has likely gone stale; re-export it. "
+        "Muted for 24h.\nlink: %s",
+        url,
     )
 
 

@@ -9,8 +9,6 @@ from bot.worker.broker import (
 
 log = logging.getLogger(__name__)
 
-_TRACEBACK_LIMIT = 3000  # keep well under Telegram's 4096-char message cap
-
 # the link (or, for process_audio_page, the link's cache hash) is always the second
 # positional arg for these actors: process_youtube_link(chat_id, link, target_lang),
 # process_social_link(chat_id, url), process_audio_page(chat_id, hash16, page)
@@ -49,16 +47,20 @@ def _extract_link(message_data: dict[str, Any]) -> str | None:
     return None
 
 
-def _is_transient_failure(traceback_text: str) -> bool:
-    """True if the exception that actually propagated out of the actor -- the
-    last non-empty line of the formatted traceback -- is a known transient
-    network/timeout error rather than a genuine bug."""
+def _final_error_line(traceback_text: str) -> str | None:
+    """The exception that actually propagated out of the actor: the last
+    non-empty line of the formatted traceback."""
     for line in reversed(traceback_text.splitlines()):
-        line = line.strip()
-        if not line:
-            continue
-        return any(name in line for name in _TRANSIENT_EXC_NAMES)
-    return False
+        if line := line.strip():
+            return line
+    return None
+
+
+def _is_transient_failure(traceback_text: str) -> bool:
+    """True if the exception that propagated out of the actor is a known
+    transient network/timeout error rather than a genuine bug."""
+    line = _final_error_line(traceback_text)
+    return line is not None and any(name in line for name in _TRANSIENT_EXC_NAMES)
 
 
 @dramatiq.actor(max_retries=0)
@@ -71,7 +73,9 @@ def report_actor_failure(message_data: dict[str, Any], retry_info: RetryInfo) ->
 
     Reported via log.critical rather than sending to Telegram directly -- the
     root logger's TelegramAlertHandler (see bot.util.telegram_log_handler)
-    picks up CRITICAL records and forwards them to the admin chat.
+    picks up CRITICAL records and forwards them to the admin chat. The alert
+    carries only the final exception line; the full traceback is in dramatiq's
+    own ERROR log of the failed attempt.
     """
     options: dict[str, Any] = message_data.get("options") or {}
     traceback_text: str = options.get("traceback", "")
@@ -88,11 +92,9 @@ def report_actor_failure(message_data: dict[str, Any], retry_info: RetryInfo) ->
         return
 
     log.critical(
-        "%s failed permanently after %s retries\nlink: %s\nargs=%s kwargs=%s",
+        "%s failed after %s retries: %s\nlink: %s",
         message_data.get("actor_name"),
         retry_info.get("retries"),
+        _final_error_line(traceback_text) or "unknown error",
         _extract_link(message_data) or "n/a",
-        message_data.get("args"),
-        message_data.get("kwargs"),
-        extra={"pre_text": traceback_text[-_TRACEBACK_LIMIT:]},
     )

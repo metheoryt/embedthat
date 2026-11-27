@@ -3,7 +3,6 @@ import html
 import logging
 import queue
 import threading
-import traceback
 
 from aiogram.types import LinkPreviewOptions
 
@@ -12,9 +11,26 @@ from bot.util.tg import make_bot
 
 _MAX_MESSAGE_LEN = 4000  # keep under Telegram's 4096-char message cap with margin
 
+_MAX_BODY_LEN = 500  # a glanceable alert, not a report; details live in the container log
+
 # loggers whose records we never forward: the send path itself goes through
 # aiogram/aiohttp, so forwarding those risks a send-triggers-send feedback loop
 _EXCLUDED_LOGGERS = ("aiogram", "aiohttp", "asyncio")
+
+
+def _clip(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def _short_logger_name(name: str) -> str:
+    return name.rsplit(".", 1)[-1]
+
+
+def _is_dramatiq_reconnect(record: logging.LogRecord) -> bool:
+    """dramatiq logs CRITICAL when its consumer loses Redis -- which happens on
+    every Redis container restart (Tugtainer updating the image). The worker
+    exits and Docker restarts it; nothing for a human to do."""
+    return record.name.startswith("dramatiq.worker.ConsumerThread") and "connection error" in record.getMessage()
 
 
 class TelegramAlertHandler(logging.Handler):
@@ -25,12 +41,9 @@ class TelegramAlertHandler(logging.Handler):
     dedicated background thread with its own event loop, so callers (the bot's
     asyncio event loop, or a dramatiq worker thread) never block on network I/O.
 
-    The header+message is plain text (so e.g. a link in the message
-    auto-linkifies); a traceback -- from exc_info, or passed explicitly via
-    `extra={"pre_text": "..."}` when there's no live exception object (e.g. a
-    traceback string recovered from a dramatiq message) -- is appended as a
-    monospace block only if it still fits in one message, and dropped entirely
-    otherwise rather than shipping a second message for the overflow.
+    Alerts are short on purpose: a header, the log message cut to
+    `_MAX_BODY_LEN`, and for an exception one line naming it -- no traceback.
+    The full record, traceback included, stays in the container log.
     """
 
     def __init__(self, token: str, chat_id: int, level: int = logging.CRITICAL) -> None:
@@ -44,19 +57,15 @@ class TelegramAlertHandler(logging.Handler):
     def emit(self, record: logging.LogRecord) -> None:
         if any(record.name == n or record.name.startswith(n + ".") for n in _EXCLUDED_LOGGERS):
             return
+        if _is_dramatiq_reconnect(record):
+            return
         try:
-            header = f"🚨 <b>{html.escape(record.levelname)} — {html.escape(record.name)}</b>"
-            text = f"{header}\n{html.escape(record.getMessage())}"
-
-            tb_parts = []
-            if record.exc_info:
-                tb_parts.append("".join(traceback.format_exception(*record.exc_info)))
-            if pre_text := getattr(record, "pre_text", None):
-                tb_parts.append(pre_text)
-            if tb_parts:
-                tb_block = f"\n<pre>{html.escape(chr(10).join(tb_parts))}</pre>"
-                if len(text) + len(tb_block) <= _MAX_MESSAGE_LEN:
-                    text += tb_block
+            header = f"🚨 <b>{html.escape(_short_logger_name(record.name))}</b>"
+            body = _clip(record.getMessage(), _MAX_BODY_LEN)
+            text = f"{header}\n{html.escape(body)}"
+            if record.exc_info and record.exc_info[1] is not None:
+                exc = record.exc_info[1]
+                text += f"\n<code>{html.escape(_clip(f'{type(exc).__name__}: {exc}', 300))}</code>"
         except Exception:
             return
         self._queue.put_nowait(text[:_MAX_MESSAGE_LEN])
