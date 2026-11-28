@@ -244,6 +244,10 @@ otherwise — a non-admin never learns they exist.
   retries). An alert is a short notification, never a traceback (the owner's call,
   2026-11-27): the logger, the message cut to 500 chars and one exception line. The
   traceback stays in the container log. <!-- src: metheoryt/embedthat sleep 2026-11-27 g15 -->
+- **Failure replies go to private chats only**: `_notify_waiters_failure` (`bot/worker/actors.py`) is the one
+  sender of a failure reason for every platform, and it skips every group, supergroup and channel waiter, so a link
+  the bot cannot serve (region-blocked included) is ignored silently in a group and explained in a private chat.
+  The owner's rule, 2026-11-28: in groups the bot sends nothing for such a link, in private it answers. <!-- src: metheoryt/embedthat sleep 2026-11-28 g15 -->
 - **Multi-part delivery**: `sendMediaGroup` accepts no `reply_markup`, so split
   videos and multi-track audio pages must carry their buttons/footer in a separate
   follow-up message; only single-item sends can collapse to one message
