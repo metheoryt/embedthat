@@ -76,17 +76,12 @@ Nothing guards against this; it is inherent to latest-pinned compose plus tag di
 check which tag you are dispatching on before you press it.
 <!-- src: embedthat 710e8a5 | 2026-09-12 -->
 
-**Reach the host as `latitude.gg.ez`, not bare `latitude`.** `/etc/resolv.conf` on the WSL
-boxes carries `search lan gg.ez` in that order, so the bare name resolves through the
-router's `.lan` zone (`latitude.lan` = `192.168.8.154`) and dies with *no route to host*
-from anywhere off that LAN — the tailnet name is never tried. Same trap for `air`;
-`g15`/`hub`/`desktop-wsl` are unaffected only because the router has no `.lan` record for
-them.
+Reach the host with `ssh latitude`.
 
 To force a deploy rather than wait for the poll:
 
 ```console
-ssh latitude.gg.ez
+ssh latitude
 cd ~/my/vps/homeserver/embedthat && docker compose -f compose.prod.yml pull && \
   docker compose -f compose.prod.yml up -d
 ```
@@ -96,7 +91,7 @@ per-container `check_enabled`/`update_enabled` flags live in its own sqlite DB
 (`tugtainer_tugtainer_data:/tugtainer/tugtainer.db`), not in compose — both embedthat rows
 sat at 0 from 2026-07-14, left over from the local-build era (both read 1/1 again as of
 2026-09-10, so auto-deploy is live). Compose changes do not reset
-them; the toggle is in the UI at `http://latitude.gg.ez:9412` (Containers), and the DB is
+them; the toggle is in the UI at `http://latitude:9412` (Containers), and the DB is
 the place to verify.
 
 **History, so the old rule does not get re-applied:** between 2026-07-25 and 2026-09-08
